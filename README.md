@@ -2,8 +2,7 @@
 
 Sightline (formerly Aura) is a lightning-fast, offline, and privacy-first visual search application for Android that allows users to explore and find photos in their local gallery using natural language descriptions. Powered by on-device machine learning, everything runs locally on mobile hardware without sending personal images to any cloud server.
 
-[![Download Sightline Pro (FP32)](https://img.shields.io/badge/Download-Sightline_Pro-4FA8FF?style=for-the-badge&logo=android)](https://github.com/venkatjyoshitpotnuru/Aura-VisualSearch/releases/latest)
-[![Download Sightline Lite (FP16)](https://img.shields.io/badge/Download-Sightline_Lite-10B981?style=for-the-badge&logo=android)](https://github.com/venkatjyoshitpotnuru/Aura-VisualSearch/releases/latest)
+[![Download Sightline (FP16)](https://img.shields.io/badge/Download-Sightline_Lite-10B981?style=for-the-badge&logo=android)](https://github.com/venkatjyoshitpotnuru/Aura-VisualSearch/releases/latest)
 
 ## 🚀 Key Features
 
