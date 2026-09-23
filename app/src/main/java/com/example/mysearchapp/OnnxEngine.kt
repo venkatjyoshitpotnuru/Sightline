@@ -1,146 +1,154 @@
 package com.example.mysearchapp
 
-import android.content.Context
+import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import ai.onnxruntime.OrtSession.SessionOptions
+import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import java.nio.LongBuffer
+import kotlin.math.sqrt
 
-class OnnxEngine(context: Context) {
-    private val ortEnvironment = OrtEnvironment.getEnvironment()
+class OnnxEngine(private val context: Context) {
 
-    private var visionSession: OrtSession? = null
+    // Public OrtEnvironment so ImagePreprocessor can allocate tensors directly
+    val ortEnvironment: OrtEnvironment = OrtEnvironment.getEnvironment()
+
     private var textSession: OrtSession? = null
+    private var visionSession: OrtSession? = null
 
     init {
-        // 1. Copy the main model files
-        val visionFile = copyAssetToStorage(context, "vision_encoder.onnx")
-        val textFile = copyAssetToStorage(context, "text_encoder.onnx")
-
-        // 2. Copy the external weight (.data) files required by the models
-        copyAssetToStorage(context, "vision_encoder.onnx.data")
-        copyAssetToStorage(context, "text_encoder.onnx.data") // Safe to call even if it doesn't exist
-
-        val sessionOptions = SessionOptions().apply {
-            val cores = Runtime.getRuntime().availableProcessors()
-            setIntraOpNumThreads(cores.coerceAtLeast(2))
-            setOptimizationLevel(SessionOptions.OptLevel.ALL_OPT)
-        }
-
-        // 3. Create sessions (ONNX Runtime will automatically find the .data files next to the .onnx files)
-        visionSession = ortEnvironment.createSession(visionFile.absolutePath, sessionOptions)
-        textSession = ortEnvironment.createSession(textFile.absolutePath, sessionOptions)
+        loadModels()
     }
 
-    private fun copyAssetToStorage(context: Context, filename: String): File {
-        val file = File(context.filesDir, filename)
-        try {
-            // Force delete to prevent caching mismatched versions
-            if (file.exists()) {
-                file.delete()
-            }
-            context.assets.open(filename).use { inputStream ->
-                FileOutputStream(file).use { outputStream ->
-                    inputStream.copyTo(outputStream)
-                }
-            }
-        } catch (e: Exception) {
-            // Silent catch: It's okay if a specific .data file doesn't exist for the text encoder
+    /**
+     * Copies FP16 models from assets into internal cache and creates ORT sessions.
+     */
+    private fun loadModels() {
+        val sessionOptions = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(2)
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
         }
-        return file
+
+        val textModelPath = copyAssetToInternalStorage("text_encoder_fp16.onnx")
+        val visionModelPath = copyAssetToInternalStorage("vision_encoder_fp16.onnx")
+
+        textSession = ortEnvironment.createSession(textModelPath, sessionOptions)
+        visionSession = ortEnvironment.createSession(visionModelPath, sessionOptions)
     }
 
-    fun processImage(bitmap: android.graphics.Bitmap): FloatArray {
-        val resized = if (bitmap.width == 224 && bitmap.height == 224) {
-            bitmap
-        } else {
-            android.graphics.Bitmap.createScaledBitmap(bitmap, 224, 224, true)
-        }
+    /**
+     * Executes the vision encoder model on a preprocessed image tensor (1, 3, 224, 224).
+     * Automatically normalizes the output embedding vector to unit length (L2 norm).
+     */
+    fun encodeImage(imageTensor: OnnxTensor): FloatArray {
+        val session = visionSession ?: throw IllegalStateException("Vision session is not initialized")
+        val inputName = session.inputNames.iterator().next()
 
-        val floatArray = FloatArray(3 * 224 * 224)
-        val pixels = IntArray(224 * 224)
-        resized.getPixels(pixels, 0, 224, 0, 0, 224, 224)
+        session.run(mapOf(inputName to imageTensor)).use { results ->
+            val rawOutput = results[0].value
 
-        var index = 0
-        for (pixel in pixels) {
-            val r = ((pixel shr 16) and 0xFF) / 255.0f
-            val g = ((pixel shr 8) and 0xFF) / 255.0f
-            val b = (pixel and 0xFF) / 255.0f
-
-            floatArray[index] = (r - 0.48145466f) / 0.26862954f
-            floatArray[index + 50176] = (g - 0.4578275f) / 0.26130258f
-            floatArray[index + 100352] = (b - 0.40821073f) / 0.27577711f
-            index++
-        }
-        return floatArray
-    }
-
-    fun extractImageVector(imagePixels: FloatArray): FloatArray? {
-        return try {
-            val shape = longArrayOf(1, 3, 224, 224)
-            val inputTensor = ai.onnxruntime.OnnxTensor.createTensor(
-                ortEnvironment,
-                FloatBuffer.wrap(imagePixels),
-                shape
-            )
-            val result = visionSession?.run(mapOf("image_input" to inputTensor))
-            val rawOutput = result?.get(0)?.value
-            val vector = when (rawOutput) {
-                is Array<*> -> rawOutput[0] as FloatArray
-                is FloatArray -> rawOutput
-                else -> null
-            }
-            inputTensor.close()
-            result?.close()
-            vector
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    fun extractTextVector(tokens: IntArray): FloatArray? {
-        return try {
-            val shape = longArrayOf(1, 77)
-            val inputTensor = ai.onnxruntime.OnnxTensor.createTensor(
-                ortEnvironment,
-                IntBuffer.wrap(tokens),
-                shape
-            )
-            val result = textSession?.run(mapOf("text_input" to inputTensor))
-            val rawOutput = result?.get(0)?.value
-            val vector = when (rawOutput) {
+            val embedding = when (rawOutput) {
                 is Array<*> -> {
-                    when (val batch = rawOutput[0]) {
-                        is Array<*> -> batch[0] as FloatArray
-                        is FloatArray -> batch
-                        else -> null
-                    }
+                    @Suppress("UNCHECKED_CAST")
+                    rawOutput[0] as FloatArray
                 }
-                is FloatArray -> rawOutput
-                else -> null
+                is FloatBuffer -> {
+                    val array = FloatArray(rawOutput.remaining())
+                    rawOutput.get(array)
+                    array
+                }
+                else -> throw IllegalStateException("Unexpected output tensor format: ${rawOutput?.javaClass?.name}")
             }
-            inputTensor.close()
-            result?.close()
-            vector
-        } catch (e: Exception) {
-            null
+
+            return normalize(embedding)
         }
     }
 
-    fun cosineSimilarity(v1: FloatArray, v2: FloatArray): Float {
-        if (v1.size != v2.size) return 0f
-        var dot = 0f
-        var normA = 0f
-        var normB = 0f
-        for (i in v1.indices) {
-            dot += v1[i] * v2[i]
-            normA += v1[i] * v1[i]
-            normB += v2[i] * v2[i]
+    /**
+     * Executes the text encoder on tokenized input IDs (1, 77).
+     * Automatically normalizes the resulting text embedding vector to unit length (L2 norm).
+     */
+    fun encodeText(tokenIds: LongArray): FloatArray {
+        val session = textSession ?: throw IllegalStateException("Text session is not initialized")
+        val inputName = session.inputNames.iterator().next()
+
+        // FIX: Downcast 64-bit Longs to 32-bit Ints to match the ONNX model expectations
+        val intArray = IntArray(tokenIds.size) { i -> tokenIds[i].toInt() }
+        val intBuffer = IntBuffer.wrap(intArray)
+
+        // The shape array itself must still be Longs for the ONNX Runtime API
+        val shape = longArrayOf(1, tokenIds.size.toLong())
+
+        val inputTensor = OnnxTensor.createTensor(ortEnvironment, intBuffer, shape)
+
+        inputTensor.use { tensor ->
+            session.run(mapOf(inputName to tensor)).use { results ->
+                val rawOutput = results[0].value
+
+                val embedding = when (rawOutput) {
+                    is Array<*> -> {
+                        @Suppress("UNCHECKED_CAST")
+                        rawOutput[0] as FloatArray
+                    }
+                    is FloatBuffer -> {
+                        val array = FloatArray(rawOutput.remaining())
+                        rawOutput.get(array)
+                        array
+                    }
+                    else -> throw IllegalStateException("Unexpected output tensor format: ${rawOutput?.javaClass?.name}")
+                }
+
+                return normalize(embedding)
+            }
         }
-        val denom = Math.sqrt((normA * normB).toDouble()).toFloat()
-        return if (denom == 0f) 0f else dot / denom
+    }
+
+    /**
+     * Computes cosine similarity between two normalized 512-dim embedding vectors via dot product.
+     */
+    fun calculateCosineSimilarity(vectorA: FloatArray, vectorB: FloatArray): Float {
+        require(vectorA.size == vectorB.size) { "Vectors must be of equal size" }
+        var dotProduct = 0f
+        for (i in vectorA.indices) {
+            dotProduct += vectorA[i] * vectorB[i]
+        }
+        return dotProduct
+    }
+
+    /**
+     * L2-normalizes a float array to unit length ($||v|| = 1$).
+     */
+    private fun normalize(vector: FloatArray): FloatArray {
+        var sumSquares = 0.0
+        for (value in vector) {
+            sumSquares += (value * value).toDouble()
+        }
+        val norm = sqrt(sumSquares).toFloat().coerceAtLeast(1e-12f)
+        val normalized = FloatArray(vector.size)
+        for (i in vector.indices) {
+            normalized[i] = vector[i] / norm
+        }
+        return normalized
+    }
+
+    private fun copyAssetToInternalStorage(filename: String): String {
+        val file = File(context.filesDir, filename)
+        if (!file.exists() || file.length() == 0L) {
+            context.assets.open(filename).use { input ->
+                FileOutputStream(file).use { output ->
+                    input.copyTo(output)
+                }
+            }
+        }
+        return file.absolutePath
+    }
+
+    fun close() {
+        textSession?.close()
+        visionSession?.close()
+        ortEnvironment.close()
     }
 }
