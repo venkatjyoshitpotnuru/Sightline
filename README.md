@@ -53,7 +53,7 @@ Kotlin, Jetpack Compose (Material 3), ONNX Runtime for Android,
 Room (SQLite), Kotlin Coroutines and Flow
 
 ## 📂 Project Structure
-
+```text
 MySearchApp/
 ├── app/
 │   ├── build.gradle.kts                  # Module dependencies (ONNX, Room, Coil, Compose) & build configs
@@ -73,7 +73,7 @@ MySearchApp/
 ├── build.gradle.kts                      # Project-level Gradle configuration
 ├── settings.gradle.kts                   # Project module settings
 └── README.md                             # Project documentation
-
+```
 ## Limitations
 - CLIP is weak at counting objects and reading small text in images
 - [Language support, e.g. English queries only]
