@@ -52,8 +52,27 @@ device. No cloud, no uploads. *(Formerly Aura.)*
 Kotlin, Jetpack Compose (Material 3), ONNX Runtime for Android,
 Room (SQLite), Kotlin Coroutines and Flow
 
-## Project structure
-(keep your existing tree, with `ClipTokenizer.kt`, `OnnxEngine.kt`, etc.)
+## 📂 Project Structure
+
+MySearchApp/
+├── app/
+│   ├── build.gradle.kts                  # Module dependencies (ONNX, Room, Coil, Compose) & build configs
+│   └── src/main/
+│       ├── assets/                       # Local ONNX models (vision_encoder.onnx, text_encoder.onnx)
+│       ├── java/com/example/mysearchapp/
+│       │   ├── MainActivity.kt           # Jetpack Compose UI, permissions & search workflow
+│       │   ├── SearchViewModel.kt        # UI state management & coroutine orchestration
+│       │   ├── OnnxEngine.kt             # ONNX Runtime inference & cosine similarity scoring
+│       │   ├── GalleryProcessor.kt       # OS loadThumbnail extraction & LUT tensor conversion
+│       │   ├── AppDatabase.kt            # Room (SQLite) entity, DAO & binary float converters
+│       │   ├── PromptEnsembler.kt        # Multi-template prompt expansion & vector averaging
+│       │   └── ClipTokenizer.kt          # Text tokenization for CLIP encoder inputs
+│       └── res/
+│           ├── drawable/                 # Sightline native vector icon & branding assets
+│           └── values/                   # App strings (strings.xml), colors & dark theme
+├── build.gradle.kts                      # Project-level Gradle configuration
+├── settings.gradle.kts                   # Project module settings
+└── README.md                             # Project documentation
 
 ## Limitations
 - CLIP is weak at counting objects and reading small text in images
