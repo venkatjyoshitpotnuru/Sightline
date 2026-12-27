@@ -30,20 +30,6 @@ device. No cloud, no uploads. *(Formerly Aura.)*
 3. **Rank:** photos are ordered by cosine similarity between the query
    embedding and the stored image embeddings.
 
-## Performance
-| Metric | Pro (FP32) | Lite (FP16) |
-|---|---|---|
-| Gallery size tested | [..] | [..] |
-| Indexing time | [..] | [..] |
-| Search time per query | [..] | [..] |
-| Model size | [..] MB | [..] MB |
-| Test device | [..] | [..] |
-
-## Screenshots
-| Home | Results |
-|---|---|
-| ![](docs/home.png) | ![](docs/results.png) |
-
 ## Installation
 1. Open the [Releases page](https://github.com/venkatjyoshitpotnuru/Sightline/releases/latest).
 2. Download one build:
