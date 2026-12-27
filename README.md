@@ -1,52 +1,85 @@
-# S I G H T L I N E ✨
+# Sightline
 
-Sightline (formerly Aura) is a lightning-fast, offline, and privacy-first visual search application for Android that allows users to explore and find photos in their local gallery using natural language descriptions. Powered by on-device machine learning, everything runs locally on mobile hardware without sending personal images to any cloud server.
+**Offline, privacy-first semantic photo search for Android.**
+Find photos in your gallery by describing them in plain English, like
+"a dog on the beach" or "red car at night". Everything runs on your
+device. No cloud, no uploads. *(Formerly Aura.)*
 
-[![Download Sightline (FP16)](https://img.shields.io/badge/Download-Sightline_Lite-10B981?style=for-the-badge&logo=android)](https://github.com/venkatjyoshitpotnuru/Aura-VisualSearch/releases/latest)
+![Demo](docs/demo.gif)
 
-## 🚀 Key Features
+## Features
+- **100% offline inference** with ONNX Runtime on the phone's CPU
+- **Two builds:**
+  - **Sightline Pro (FP32):** fastest indexing, uses native 32-bit CPU math
+  - **Sightline Lite (FP16):** half-size model files, for limited storage
+- **Fast indexing:** uses Android's `loadThumbnail` API to avoid full-size
+  image decoding, and caches embeddings in a Room (SQLite) database so each
+  image is processed only once
+- **Lookup-table preprocessing:** precomputed LUTs replace per-pixel
+  floating-point normalisation when converting images to tensors
+- **CLIP ViT-B/32:** separate vision and text encoders for cross-modal matching
+- **Prompt ensembling:** each text query is expanded into several prompt
+  variations whose embeddings are averaged, improving zero-shot accuracy
+- **Jetpack Compose UI** (Material 3) with a dark theme
 
-* **100% Offline AI Inference**: Utilizes **ONNX Runtime** to execute local machine learning models directly on mobile hardware.
-* **Dual Architecture Deployment**: 
-  * **Sightline Pro (FP32):** Leverages native CPU hardware acceleration for the fastest possible 32-bit math and gallery indexing.
-  * **Sightline Lite (FP16):** Halves the AI model file size using half-precision floats for storage-constrained deployments.
-* **Ultra-Fast Indexing Pipeline**: Utilizes Android's `loadThumbnail` API to bypass memory-heavy image decoding, storing vectors persistently using a **Room (SQLite)** database so images are only processed once.
-* **Math-Free Tensor Conversion**: Implements pre-computed Lookup Tables (LUTs) to eliminate real-time floating-point math overhead during image processing, increasing gallery sync speeds exponentially.
-* **CLIP ViT-B/32 Architecture**: Employs split vision and text encoders for cross-modal semantic matching.
-* **Prompt Ensembling**: Automatically expands and averages multi-prompt variations for text queries to maximize zero-shot search accuracy.
-* **Premium Minimalist UI**: Designed with Jetpack Compose featuring a custom native-vector logo, high-resolution branding, and a responsive dark-theme aesthetic.
+## How it works
+1. **Index (once):** each photo goes through the CLIP image encoder and its
+   embedding is saved in Room.
+2. **Query:** your text is tokenised (`ClipTokenizer`), expanded into prompt
+   variations and passed through the CLIP text encoder.
+3. **Rank:** photos are ordered by cosine similarity between the query
+   embedding and the stored image embeddings.
 
-## 📥 Direct Installation
+## Performance
+| Metric | Pro (FP32) | Lite (FP16) |
+|---|---|---|
+| Gallery size tested | [..] | [..] |
+| Indexing time | [..] | [..] |
+| Search time per query | [..] | [..] |
+| Model size | [..] MB | [..] MB |
+| Test device | [..] | [..] |
 
-We offer two distinct builds depending on your device's priorities. 
+## Screenshots
+| Home | Results |
+|---|---|
+| ![](docs/home.png) | ![](docs/results.png) |
 
-1. Go to the [Releases Page](https://github.com/venkatjyoshitpotnuru/Aura-VisualSearch/releases/latest).
-2. Download your preferred version:
-   * `Sightline_FP32_Fast.apk` (Recommended for max indexing speed)
-   * `Sightline_FP16_Small.apk` (Recommended to save storage space)
-3. Transfer or open the APK file on your Android device and tap **Install**.
+## Installation
+1. Open the [Releases page](https://github.com/venkatjyoshitpotnuru/Sightline/releases/latest).
+2. Download one build:
+   - `Sightline_FP32_Fast.apk`: fastest indexing (recommended)
+   - `Sightline_FP16_Small.apk`: smaller storage footprint
+3. Open the APK on your phone and tap Install (you may need to allow
+   installs from unknown sources).
 
-*⚠️ **Important Note:** Because the Pro and Lite versions serialize data into the database differently (32-bit vs 16-bit arrays), they cannot share the same cache. If you are switching from Lite to Pro, you must completely uninstall the old app before installing the new one.*
+> **Note:** Pro and Lite store embeddings in different formats (32-bit vs
+> 16-bit) and cannot share a cache. To switch from Lite to Pro, uninstall
+> the old app first.
 
-## 🛠️ Tech Stack
+## Build from source
+1. Clone the repo and open it in Android Studio.
+2. Place the ONNX models in `app/src/main/assets/`
+   ([download link / export script]).
+3. Run on a device or emulator.
 
-* **Language**: Kotlin
-* **UI Framework**: Jetpack Compose (Material 3)
-* **ML Runtime**: ONNX Runtime for Android (`ai.onnxruntime`)
-* **Local Database:** Room (SQLite) for high-speed embedding storage and retrieval
-* **Concurrency**: Kotlin Coroutines & Flow
+## Tech stack
+Kotlin, Jetpack Compose (Material 3), ONNX Runtime for Android,
+Room (SQLite), Kotlin Coroutines and Flow
 
-## 📂 Project Structure
+## Project structure
+(keep your existing tree, with `ClipTokenizer.kt`, `OnnxEngine.kt`, etc.)
 
-```text
-MySearchApp/
-├── app/
-│   ├── src/main/
-│   │   ├── assets/              # Contains ONNX models and weights (.onnx, .data)
-│   │   ├── java/com/example/mysearchapp/
-│   │   │   ├── MainActivity.kt  # Main UI, search workflow, and state management
-│   │   │   ├── OnnxEngine.kt    # On-device inference and similarity matching
-│   │   │   ├── GalleryProcessor.kt # High-speed thumbnail extraction & LUT tensor conversion
-│   │   │   ├── AppDatabase.kt   # Room database setup for local embedding cache
-│   │   │   └── ClipTokenizer.kt # Text tokenization for model inputs
-│   │   └── res/                 # Vector branding, XML UI layouts, and themes
+## Limitations
+- CLIP is weak at counting objects and reading small text in images
+- [Language support, e.g. English queries only]
+- First launch needs a one-time indexing pass over the gallery
+
+## Future work
+- [e.g. image-to-image search, INT8 quantisation, incremental re-indexing]
+
+## Acknowledgements
+- OpenAI CLIP (https://github.com/openai/CLIP) and ONNX Runtime
+- [Any open-source project you referred to]
+
+## License
+[MIT / other]
